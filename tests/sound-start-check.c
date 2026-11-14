@@ -46,14 +46,27 @@ static void check(FILE *json, int kind, double fps, double blank, double hold,
     REQUIRE(copland_prepare_image(rgba, rgb, 128, 128, 0, mode, &box, 20, color >= 0, bg));
     copland_make_base(rgb, base, 128, 128, box, bg);
     int initial = start ? start : (box.x1 - box.x0 > box.y1 - box.y0 ? box.x1 - box.x0 : box.y1 - box.y0);
+    int side = box.x1 - box.x0 > box.y1 - box.y0 ? box.x1 - box.x0 : box.y1 - box.y0;
+    double accent = fmax(COPLAND_SOUND_MIN_ACCENT_SIZE, side / (double)COPLAND_SOUND_ACCENT_DIVISOR);
     CoplandTimeline t;
-    REQUIRE(copland_timeline_init_sound(&t, fps, blank, hold, initial, (CoplandEasing)easing));
+    REQUIRE(copland_timeline_init_sound(&t, fps, blank, hold, initial, (CoplandEasing)easing, side));
     CoplandTimeline original = t;
     int cue = t.blank_frames + t.reveal_frames - 1, first = -1;
     for (int i = t.blank_frames; i < cue; ++i) {
         if (visible(render(&t, i, box), box)) { first = i; break; }
     }
-    double expected = first < 0 ? 0 : (first - t.blank_frames) / fps;
+    /* Unaligned frames up to the accent span curve time 0..accent grid evenly. */
+    int span = t.reveal_frames - 1, sharpen = 0;
+    double cut = 0;
+    if (initial > accent) {
+        REQUIRE(t.sound_cut > 0 && t.sound_cut < t.duration && t.accent_size == accent);
+        REQUIRE(fabs(copland_continuous_size_at_time(t.sound_cut, t.duration, initial, (CoplandEasing)easing, 0, 0) - accent) < 1e-4);
+        cut = t.sound_cut;
+        sharpen = (int)nearbyint(COPLAND_SOUND_SHARPEN * fps);
+        if (sharpen > t.hold_frames) sharpen = t.hold_frames;
+        REQUIRE(t.sharpen_frames == sharpen);
+    } else REQUIRE(t.sound_cut == 0 && t.sharpen_frames == 0);
+    double expected = first < 0 ? 0 : cut > 0 ? cut * ((first - t.blank_frames) / (double)span) : (first - t.blank_frames) / fps;
     copland_timeline_align_sound_start(&t, rgb, base, frame, scratch, 128, 128, box);
     if (first >= 0 || !visible(rgb, box)) REQUIRE(t.source_start == expected);
     else {
@@ -83,13 +96,15 @@ static void check(FILE *json, int kind, double fps, double blank, double hold,
     if (kind == 2 || kind == 3 || (kind == 0 && color == 0)) REQUIRE(expected == 0);
     if (kind == 1 || kind == 5) REQUIRE(expected == 0);
     if (kind == 0 && fps == 60 && easing == 0 && mode == 0 && start == 128 && blank == COPLAND_SOUND_REVEAL_START) {
-        REQUIRE(first == 144 && expected == 91.0 / 60);
+        /* Same visible grid as before, reached on a later, stretched frame. */
+        REQUIRE(first == 148 && t.reveal_frames == 805 && expected == t.sound_cut * (95 / 804.0));
     }
     /* Repeating preparation must not compound the offset. */
     copland_timeline_align_sound_start(&t, rgb, base, frame, scratch, 128, 128, box);
     REQUIRE(t.source_start == expected);
+    int sharp = cue + (cut > 0 && expected <= cut ? sharpen : 0);
     int indices[] = {0, t.blank_frames, t.blank_frames + 1, (t.blank_frames + cue) / 2,
-                     cue - 1, cue, t.total_frames - 1};
+                     cue - 1, cue, cue + 1 < t.total_frames ? cue + 1 : cue, sharp, t.total_frames - 1};
     if (case_id) fputs(",\n", json);
     fprintf(json, "{\"kind\":%d,\"fps\":%.17g,\"blank\":%.17g,\"hold\":%.17g,\"start\":%d,\"easing\":%d,\"mode\":%d,\"color\":%d,\"count\":%d,\"duration\":%.17g,\"cue\":%.17g,\"frames\":[",
         kind, fps, blank, hold, start, easing, mode, color, t.total_frames, t.total_duration, t.reveal_end);
@@ -97,13 +112,22 @@ static void check(FILE *json, int kind, double fps, double blank, double hold,
         int index = indices[n];
         double size, time = fmin((index - t.blank_frames) / fps, t.duration);
         int state = copland_frame_state(&t, index, &size);
-        if (state == 1) {
+        if (cut > 0 && expected <= cut && index >= cue) {
+            /* Accent onset shows the accent grid, then shrinks geometrically
+               to the full image during the accent's loud phase. */
+            int step = index - cue;
+            if (step >= sharpen) REQUIRE(state == 2 && size == 1);
+            else REQUIRE(state == 1 && fabs(size - pow(accent, 1 - step / (double)sharpen)) < 1e-10);
+            if (step == 0 && sharpen) REQUIRE(size == accent);
+        } else if (state == 1) {
             if (index == cue) time = t.duration;
+            else if (cut > 0 && expected <= cut)
+                time = expected + (cut - expected) * ((index - t.blank_frames) / (double)span);
             else time = expected + (t.duration - expected) * (time / t.duration);
             double wanted = copland_continuous_size_at_time(time, original.duration, initial, original.easing, 0, 0);
             REQUIRE(fabs(size - wanted) < 1e-10);
         }
-        if (index >= cue) REQUIRE(size == 1);
+        if (index >= sharp) REQUIRE(size == 1);
         const uint8_t *pixels = render(&t, index, box);
         copland_pack_rgba(pixels, out, 128, 128, bg);
         fprintf(json, "%s{\"index\":%d,\"hash\":%u}", n ? "," : "", index, hash(out, sizeof(out)));

@@ -20,13 +20,14 @@ int copland_timeline_init(CoplandTimeline *t, double duration, double fps,
     double b = nearbyint(blank * fps), r = fmax(2, ceil(duration * fps) + 1), h = nearbyint(hold * fps);
     if (!isfinite(b + r + h) || b + r + h > 10000000) return 0;
     *t = (CoplandTimeline){duration, fps, start_size, easing, keyframes, count,
-        (int)b, (int)r, (int)h, (int)(b + r + h), (b + r + h) / fps, (b + r - 1) / fps, 0};
+        (int)b, (int)r, (int)h, (int)(b + r + h), (b + r + h) / fps, (b + r - 1) / fps, 0, 0, 0, 0};
     return 1;
 }
 
-int copland_timeline_init_sound(CoplandTimeline *t, double fps, double blank, double hold, int start_size, CoplandEasing easing) {
+int copland_timeline_init_sound(CoplandTimeline *t, double fps, double blank, double hold,
+                               int start_size, CoplandEasing easing, int box_side) {
     if (!t || !isfinite(fps) || fps < 1 || !isfinite(blank) || blank < 0 ||
-        !isfinite(hold) || hold < 0 || start_size < 1 ||
+        !isfinite(hold) || hold < 0 || start_size < 1 || box_side < 1 ||
         easing < COPLAND_LINEAR || easing > COPLAND_FAST_THEN_SLOW) return 0;
     if (!isfinite(COPLAND_SOUND_REVEAL_END) || blank >= COPLAND_SOUND_REVEAL_END ||
         COPLAND_SOUND_REVEAL_END >= COPLAND_SOUND_DURATION) return 0;
@@ -39,8 +40,34 @@ int copland_timeline_init_sound(CoplandTimeline *t, double fps, double blank, do
     int reveal = cue - blank_frames + 1;
     if (reveal < 2 || cue >= total) return 0;
     *t = (CoplandTimeline){(cue - blank_frames) / fps, fps, start_size, easing, 0, 0,
-        blank_frames, reveal, (int)total - cue - 1, (int)total, duration, cue / fps, 0};
+        blank_frames, reveal, (int)total - cue - 1, (int)total, duration, cue / fps, 0, 0, 0, 0};
+    /* A finished-looking grid must not precede the accent: the last grids
+       change little on screen. Show a still visible grid on the accent onset
+       and sharpen to the full image during the accent's loud phase. */
+    double accent = fmax(COPLAND_SOUND_MIN_ACCENT_SIZE, box_side / (double)COPLAND_SOUND_ACCENT_DIVISOR);
+    if (start_size > accent) {
+        double low = 0, high = t->duration;
+        for (int i = 0; i < 60; ++i) {
+            double middle = (low + high) * .5;
+            if (copland_continuous_size_at_time(middle, t->duration, start_size, easing, 0, 0) > accent) low = middle;
+            else high = middle;
+        }
+        /* Native and WASM pow/log may differ in the last bit. Snap down to a
+           dyadic microsecond grid so both get the same accent time and never
+           land on an exact crossfade rounding tie. */
+        t->sound_cut = floor(low * 1048576.0) / 1048576.0;
+        t->accent_size = accent;
+        double sharpen = nearbyint(COPLAND_SOUND_SHARPEN * fps);
+        t->sharpen_frames = sharpen < t->hold_frames ? (int)sharpen : t->hold_frames;
+    }
     return 1;
+}
+
+double copland_sound_frame_time(const CoplandTimeline *t, int animation) {
+    int accent = t->reveal_frames - 1;
+    if (t->sound_cut > 0)
+        return animation >= accent ? t->sound_cut : t->sound_cut * (animation / (double)accent);
+    return animation >= accent ? t->duration : fmin(animation / t->fps, t->duration);
 }
 
 static int sound_pixel_visible(const uint8_t *pixel, const uint8_t *base) {
@@ -86,7 +113,7 @@ void copland_timeline_align_sound_start(CoplandTimeline *t,
     t->source_start = 0;
     int maximum_tile = box.x1 - box.x0 > box.y1 - box.y0 ? box.x1 - box.x0 : box.y1 - box.y0;
     for (int i = 0; i < t->reveal_frames - 1;) {
-        double time = i / t->fps;
+        double time = copland_sound_frame_time(t, i);
         double size = copland_continuous_size_at_time(time, t->duration, t->start_size, t->easing, 0, 0);
         int tile = (int)lrint(size);
         if (tile > maximum_tile) tile = maximum_tile;
@@ -105,7 +132,7 @@ void copland_timeline_align_sound_start(CoplandTimeline *t,
             int end = t->reveal_frames - 1;
             while (next < end) {
                 int middle = next + (end - next) / 2;
-                double candidate = copland_continuous_size_at_time(middle / t->fps,
+                double candidate = copland_continuous_size_at_time(copland_sound_frame_time(t, middle),
                     t->duration, t->start_size, t->easing, 0, 0);
                 if (candidate > 16 && lrint(candidate) >= tile) next = middle + 1;
                 else end = middle;
@@ -146,11 +173,26 @@ void copland_timeline_align_sound_start(CoplandTimeline *t,
 int copland_frame_state(const CoplandTimeline *t, int index, double *size) {
     if (!t || !size || index < 0 || index >= t->total_frames) return -1;
     if (index < t->blank_frames) { *size = t->start_size; return 0; }
-    int animation = index - t->blank_frames;
-    if (animation >= t->reveal_frames) { *size = 1; return 2; }
-    double time = animation == t->reveal_frames - 1 ? t->duration : fmin(animation / t->fps, t->duration);
-    if (t->source_start > 0 && time < t->duration)
-        time = t->source_start + (t->duration - t->source_start) * (time / t->duration);
+    int animation = index - t->blank_frames, accent = t->reveal_frames - 1;
+    double time;
+    if (t->sound_cut > 0 && t->source_start <= t->sound_cut) {
+        if (animation >= accent) {
+            /* Accent onset and its loud phase: accent grid down to grid 1. */
+            int step = animation - accent;
+            if (step >= t->sharpen_frames) { *size = 1; return 2; }
+            *size = pow(t->accent_size, 1.0 - step / (double)t->sharpen_frames);
+            return 1;
+        }
+        /* Stretch the visible part of the curve to end on the accent grid. */
+        time = t->source_start + (t->sound_cut - t->source_start) * (animation / (double)accent);
+    } else {
+        /* Silent mode, and sound images visible only below the accent grid:
+           the curve itself reaches the full image on the accent frame. */
+        if (animation >= t->reveal_frames) { *size = 1; return 2; }
+        time = animation == accent ? t->duration : fmin(animation / t->fps, t->duration);
+        if (t->source_start > 0 && time < t->duration)
+            time = t->source_start + (t->duration - t->source_start) * (time / t->duration);
+    }
     *size = copland_continuous_size_at_time(time, t->duration, t->start_size, t->easing, t->keyframes, t->keyframe_count);
     return 1;
 }

@@ -70,7 +70,7 @@ function app(time, modes = {}) {
       if (data.type === 'sound-profile') result = {profile};
       else if (data.type === 'fit-image') result = {width: modes.width || data.width, height: modes.height || data.height};
       else if (data.type === 'preview') result = {width: 2, height: 2, rgba: new ArrayBuffer(16)};
-      else result = {count: 1200, duration: 20, revealDuration: 13.4, revealEnd: 14.3, blankDuration: .9, box: [0, 0, 2, 2], formats: modes.formats || ['mp4']};
+      else result = {count: 1200, duration: 20, revealDuration: 13.4, revealEnd: 14.3, revealSharp: 14.467, blankDuration: .9, box: [0, 0, 2, 2], formats: modes.formats || ['mp4']};
       Promise.resolve().then(() => this.onmessage({data: {id: data.id, type: data.type, ...result}}));
     }
     terminate() { this.terminated = true; }

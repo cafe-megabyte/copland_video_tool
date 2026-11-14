@@ -57,6 +57,8 @@ int main(int argc, const char **argv) {
         }
         if (argc >= 4) {
             double fps = atof(argv[3]); int count = 0, cue = (int)nearbyint(COPLAND_SOUND_REVEAL_END * fps);
+            /* The image sharpens during the accent's loud phase; the full image follows. */
+            int sharp = cue + (int)nearbyint(COPLAND_SOUND_SHARPEN * fps);
             int blank = (int)nearbyint((argc >= 6 && strcmp(argv[5],"default") ? atof(argv[5]) : COPLAND_SOUND_REVEAL_START) * fps);
             AVAssetTrack *track = [asset tracksWithMediaType:AVMediaTypeVideo].firstObject;
             AVAssetReader *reader = [AVAssetReader assetReaderWithAsset:asset error:nil];
@@ -67,7 +69,7 @@ int main(int argc, const char **argv) {
             while ((sample = [output copyNextSampleBuffer])) {
                 double time = CMTimeGetSeconds(CMSampleBufferGetPresentationTimeStamp(sample));
                 if (fabs(time - count / fps) > 1e-6) { CFRelease(sample); return 1; }
-                if (argc >= 5 && !strcmp(argv[4],"reveal") && (count < blank || count >= cue)) {
+                if (argc >= 5 && !strcmp(argv[4],"reveal") && (count < blank || count >= sharp)) {
                     CVPixelBufferRef pixel = CMSampleBufferGetImageBuffer(sample);
                     CVPixelBufferLockBaseAddress(pixel, kCVPixelBufferLock_ReadOnly);
                     uint8_t *p = CVPixelBufferGetBaseAddress(pixel);

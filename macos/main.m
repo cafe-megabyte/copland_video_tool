@@ -51,7 +51,7 @@ static void print_help(FILE *stream) {
         "options:\n"
         "  -h, --help            show this help message and exit\n"
         "  -o, --output PATH     override the output MP4 path\n"
-        "  --sound               embed the Copland Theme (default); fix full-image cue\n"
+        "  --sound               embed the Copland Theme (default); fixed accent cue\n"
         "                        incompatible with duration and keyframes\n"
         "  --no-sound            explicitly render without audio\n"
         "  --duration SECONDS    animation seconds; selects silent mode (default: 9)\n"
@@ -59,7 +59,7 @@ static void print_help(FILE *stream) {
         "  --blank SECONDS       blank lead-in seconds (silent default: 0.1)\n"
         "                        also overrides the suggested start with --sound\n"
         "  --hold SECONDS        final-image hold seconds (silent default: 1)\n"
-        "                        with sound: hold from the cue, at least to audio end\n"
+        "                        with sound: hold from the accent, at least to audio end\n"
         "  --start-size PIXELS   initial tile side length (default: box's larger side)\n"
         "  --easing NAME         linear, geometric, slow-then-fast, fast-then-slow\n"
         "                        (default: linear)\n"
@@ -69,11 +69,12 @@ static void print_help(FILE *stream) {
         "  --threshold 0..255    background difference for --bbox auto (default: 20)\n"
         "  --background RRGGBB   blank-area color (default: upper-left pixel)\n",
         stream);
-    fprintf(stream, "\nSound mode: suggested lead-in %.3f seconds; full image at %.3f seconds.\n"
+    fprintf(stream, "\nSound mode: suggested lead-in %.3f seconds; final accent at %.3f seconds,\n"
+                    "sharpening to the full image within %.2f seconds.\n"
                     "Initially invisible grids are skipped without changing the frame rate.\n"
                     "--duration or --keyframes selects silent mode and reports the reason,\n"
                     "unless --sound was explicitly requested (then it is an error).\n",
-            COPLAND_SOUND_REVEAL_START, COPLAND_SOUND_REVEAL_END);
+            COPLAND_SOUND_REVEAL_START, COPLAND_SOUND_REVEAL_END, COPLAND_SOUND_SHARPEN);
 }
 
 static int cli_error(const char *message) {
@@ -426,10 +427,10 @@ static int run(const Options *options) {
         return cli_error("invalid --bbox or auto box found no visible content");
     }
     copland_make_base(source, base, width, height, box, background);
-    int start_size = options->start_size ?: (box.x1 - box.x0 > box.y1 - box.y0
-                                               ? box.x1 - box.x0 : box.y1 - box.y0);
+    int box_side = box.x1 - box.x0 > box.y1 - box.y0 ? box.x1 - box.x0 : box.y1 - box.y0;
+    int start_size = options->start_size ?: box_side;
     CoplandTimeline timeline;
-    int valid_timeline = options->sound ? copland_timeline_init_sound(&timeline, options->fps, options->blank, options->hold, start_size, options->easing) :
+    int valid_timeline = options->sound ? copland_timeline_init_sound(&timeline, options->fps, options->blank, options->hold, start_size, options->easing, box_side) :
         copland_timeline_init(&timeline, options->duration, options->fps,
                                options->blank, options->hold, start_size, options->easing,
                                options->keyframes, options->keyframe_count);

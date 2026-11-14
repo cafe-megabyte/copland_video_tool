@@ -101,7 +101,7 @@ function updatePrepared(data) {
   if ($('sound').checked) {
     $('duration').value = data.revealDuration.toFixed(3);
     if (soundHold === undefined) $('hold').value = Math.max(0, soundProfile.duration - data.revealEnd).toFixed(3);
-    $('sound-hint').textContent = t('soundTiming', {start: number(data.blankDuration, {maximumFractionDigits: 3}), cue: number(data.revealEnd, {maximumFractionDigits: 3}), seconds: number(soundProfile.duration, {maximumFractionDigits: 3}), end: number(data.duration, {maximumFractionDigits: 3})});
+    $('sound-hint').textContent = t('soundTiming', {start: number(data.blankDuration, {maximumFractionDigits: 3}), cue: number(data.revealEnd, {maximumFractionDigits: 3}), sharp: number(data.revealSharp, {maximumFractionDigits: 3}), seconds: number(soundProfile.duration, {maximumFractionDigits: 3}), end: number(data.duration, {maximumFractionDigits: 3})});
   }
   $('preview-hint').textContent = $('box-mode').value === '1' ? t('detectedRegion', {box: data.box.join(', '), hint: t('previewHint')}) : t('previewHint');
   if (!data.formats.length) status(t('encoderHint'), true);

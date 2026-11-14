@@ -103,13 +103,14 @@ to produce H.264/MP4.
 
 Sound mode embeds the bundled Copland Theme without re-encoding its AAC packets.
 The sound starts at zero; by default the image waits for the first piano attack at
-0.878 seconds (rounded to the nearest frame) before the reveal begins. The full
-image appears on the final accent at 14.30 seconds (rounded to the nearest
-frame), then stays at least until the measured audio end. The final video sample is
-shortened as needed. `--blank SECONDS` overrides the suggested image start without
-moving the full-image cue or audio end, in either argument order. It must leave
+0.878 seconds (rounded to the nearest frame) before the reveal begins. The image
+sharpens on the final accent, which starts at 14.283 seconds (rounded to the
+nearest frame), and is complete 0.17 seconds later. It then stays at least
+until the measured audio end. The final video sample is shortened as needed.
+`--blank SECONDS` overrides the suggested image start without moving the
+accent cue or audio end, in either argument order. It must leave
 at least one frame interval for the reveal before the cue. `--hold SECONDS` sets
-the total final-image hold from the cue: longer values extend the video with a
+the total final-image hold from the accent cue: longer values extend the video with a
 silent tail; shorter values still preserve the complete audio. With no explicit
 hold, the video ends with the audio. Explicit `--duration` and `--keyframes`
 are errors with `--sound`, even when their values equal the defaults. Frame rate
@@ -121,7 +122,7 @@ Sound mode analyzes the prepared image and skips only the initially invisible
 part of the selected raster/easing sequence. A rendered RGB channel must differ
 from the background by at least 8/255 to count as visible. The first such state
 is placed at the configured image start; the remaining portion of the original
-curve is stretched to the fixed full-image cue. The centre-sampled renderer,
+curve is stretched to the fixed accent cue. The centre-sampled renderer,
 requested FPS, frame count, lead-in, audio and final hold are unchanged. Later
 invisible grids are not removed. Already-visible starts and images below the
 contrast threshold are unchanged. If low FPS or a late lead-in skips every
@@ -129,10 +130,22 @@ visible intermediate grid, the analysis finds one between the original frames.
 CLI, web preview and web export use the same C analysis after applying the
 selected region and background. Silent mode does not apply this adjustment.
 
+The last grids change little on screen, so an image can look finished well
+before the curve ends. The sound reveal therefore never looks finished before
+the accent: the curve is stretched so that the accent frame still shows a
+visible grid of the box's longer side / 256 pixels (at least 2; 4 for 1024 px,
+15 for 3840 px). During the accent's loud phase (`COPLAND_SOUND_SHARPEN`,
+0.17 s, rounded to whole frames) the grid then shrinks geometrically to the
+full image. A custom start size does not change the accent grid. Images that
+are only visible below the accent grid keep the original curve, which reaches
+the full image on the accent frame. At 1 fps no sharpening frame fits; the
+accent frame shows the full image.
+
 To replace the soundtrack, replace `assets/copland-theme.m4a` with an AAC-LC M4A
-and adjust only `COPLAND_SOUND_REVEAL_START` and `COPLAND_SOUND_REVEAL_END` in
-`core/soundtrack.h` (suggested image start and fixed full-image cue, in seconds
-from the audible start), then run `make`.
+and adjust `COPLAND_SOUND_REVEAL_START` and `COPLAND_SOUND_REVEAL_END` in
+`core/soundtrack.h` (suggested image start and fixed accent onset, in seconds
+from the audible start), plus `COPLAND_SOUND_SHARPEN` if the new accent's loud
+phase is noticeably shorter or longer than 0.17 seconds, then run `make`.
 Every build measures the valid audio samples and sample rate, including builds
 that reuse cached products. AAC priming and end padding are excluded. The
 generated `build/internal/generated/soundtrack-audio.h` supplies the same exact
@@ -278,9 +291,9 @@ and exported MP4. A saved sound selection, including an explicit silent choice,
 takes precedence on restart. Audio is
 the preview's playback clock, including pause, seeking and restart. The suggested
 lead-in is editable and saved separately from the silent-mode lead-in. Changing
-it adjusts the reveal duration while keeping the full-image cue and audio end
+it adjusts the reveal duration while keeping the accent cue and audio end
 fixed. The final hold is also editable and saved separately. It counts from the
-full-image cue and holds at least to audio end; longer values extend the video
+accent cue and holds at least to audio end; longer values extend the video
 and preview with a silent tail. Duration and keyframes are locked while enabled. Disabling sound
 restores the previous manual settings and format preference. Reset enables
 sound and clears the custom sound lead-in and final hold. The M4A is included in the complete offline package.

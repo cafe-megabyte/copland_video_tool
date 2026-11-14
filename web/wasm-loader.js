@@ -26,7 +26,7 @@ export async function createEngine() {
       if (count === -3) throw new Error('error.soundTiming');
       if (count <= 0) throw new Error('error.timing');
       this.count = count; this.fps = o.fps; this.sound = !!o.sound; this.duration = e.timeline_value(0);
-      return {count, duration: this.duration, revealEnd: e.timeline_value(1), blankDuration: e.timeline_value(2), revealDuration: e.timeline_value(3), width: this.width, height: this.height, box: [0, 1, 2, 3].map(i => e.box_coordinate(i))};
+      return {count, duration: this.duration, revealEnd: e.timeline_value(1), revealSharp: e.timeline_value(4), blankDuration: e.timeline_value(2), revealDuration: e.timeline_value(3), width: this.width, height: this.height, box: [0, 1, 2, 3].map(i => e.box_coordinate(i))};
     },
     render(index) {
       const pointer = e.render(index);

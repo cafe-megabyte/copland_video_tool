@@ -72,11 +72,12 @@ document.querySelector('#run').onclick=async()=>{
    const video=document.createElement('video');video.controls=true;video.muted=true;video.src=URL.createObjectURL(blob);results.append(video);
    await new Promise((r,j)=>{video.onloadedmetadata=r;video.onerror=j;});
    if(Math.abs(video.duration-track.duration)>1/track.rate)throw new Error('Sound video duration');
-   video.currentTime=timing.revealEnd;
+   if(!(timing.revealSharp>=timing.revealEnd&&timing.revealSharp-timing.revealEnd<=.17+.5/fps+1e-8))throw new Error('Accent sharpening timing');
+   video.currentTime=timing.revealSharp;
    await new Promise(r=>video.onseeked=r);
    const canvas=document.createElement('canvas');canvas.width=66;canvas.height=50;const ctx=canvas.getContext('2d');ctx.drawImage(video,0,0);
    const pixel=[...ctx.getImageData(33,25,1,1).data];
-   if(pixel.slice(0,3).some((v,i)=>Math.abs(v-[99,100,200][i])>18))throw new Error('Full image missing at sound cue');
+   if(pixel.slice(0,3).some((v,i)=>Math.abs(v-[99,100,200][i])>18))throw new Error('Full image missing after accent sharpening');
    const report=document.createElement('pre');report.textContent=`PASS: sound ${fps} fps, ${decoded.length} exact decoded samples, cue ${timing.revealEnd}, duration ${video.duration}`;results.append(report);
   }
   for(const blank of [0,1.234]){

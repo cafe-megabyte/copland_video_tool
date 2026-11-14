@@ -47,8 +47,9 @@ int prepare(double duration, double fps, double blank, double hold, int start,
     background[0] = (color >> 16) & 255; background[1] = (color >> 8) & 255; background[2] = color & 255;
     if (!copland_prepare_image(input, source, image_width, image_height, 0, mode, &box,
                                threshold, color >= 0, background)) return -1;
-    if (!start) start = box.x1 - box.x0 > box.y1 - box.y0 ? box.x1 - box.x0 : box.y1 - box.y0;
-    int valid = sound ? copland_timeline_init_sound(&timeline, fps, blank, hold, start, (CoplandEasing)easing) :
+    int side = box.x1 - box.x0 > box.y1 - box.y0 ? box.x1 - box.x0 : box.y1 - box.y0;
+    if (!start) start = side;
+    int valid = sound ? copland_timeline_init_sound(&timeline, fps, blank, hold, start, (CoplandEasing)easing, side) :
         copland_timeline_init(&timeline, duration, fps, blank, hold, start, (CoplandEasing)easing, keyframes, count);
     if (!valid) return sound ? -3 : -2;
     copland_make_base(source, base, image_width, image_height, box, background);
@@ -62,6 +63,9 @@ double timeline_value(int index) {
     if (index == 0) return timeline.total_duration;
     if (index == 1) return timeline.reveal_end;
     if (index == 2) return timeline.blank_frames / timeline.fps;
+    /* First full-image frame: the accent plus its sharpening frames. */
+    if (index == 4) return (timeline.blank_frames + timeline.reveal_frames - 1 +
+                            (timeline.sound_cut > 0 && timeline.source_start <= timeline.sound_cut ? timeline.sharpen_frames : 0)) / timeline.fps;
     return timeline.duration;
 }
 double sound_time(int index) {

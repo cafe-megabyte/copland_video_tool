@@ -12,8 +12,9 @@ trimming was applied. The original AIFF stays outside the project.
 The file contains 780 AAC packets: 795,756 valid samples, 2,112 priming samples
 and 852 remainder samples. The valid duration is 18.044353741 seconds. The first
 piano attack is marked at 0.878 seconds in the decoded M4A and suggests the image
-reveal. The final accent onset is marked at 14.30 seconds from the source
-waveform. These figures document the original asset, rather than configure the
+reveal. The final accent onset is marked at 14.283 seconds in the decoded M4A,
+where its high-frequency energy rises by about 17 dB within one millisecond
+above the sustained strings. These figures document the original asset, rather than configure the
 programs. Exports preserve the AAC packet bytes.
 
 To exchange the soundtrack, replace `copland-theme.m4a` with an AAC-LC M4A

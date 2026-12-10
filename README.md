@@ -177,8 +177,10 @@ PNG rendering adds partial alpha only along antialiased edges. The three Apple
 Touch images render the motif at 90% of its original size without edge
 antialiasing. Their canvas remains transparent and the blue is unchanged; iOS
 supplies the light/dark backdrop. Other icons retain their original rendering.
-The existing maskable variants have an opaque white background and keep the
-artwork inside the safe circle.
+The maskable variants have an opaque black background and keep the artwork
+inside the safe circle. Safari on macOS builds the Dock icon from the manifest
+icons and does not switch it with the system appearance, so the Mac web app
+always shows this dark version; Android launchers also use it.
 
 The build publishes exactly ten PNGs and one ICO beside `index.html` in
 `build/web/`. All HTML and manifest icon URLs are relative to that directory,
@@ -407,28 +409,3 @@ The companion `build/internal/tests/browser/image-import.html` checks real PNG
 decoding and resizing, transparency, WASM rendering and actual app imports,
 including the resize notice and region coordinates. It also verifies UHD and DCI
 4K MP4 export at 30 and 60 fps through actual video decoding on the test device.
-
-On 3 October 2026, the isolated build, automated checks and WebKit browser export
-were tested on this Apple Silicon Mac using Apple Clang 21 from Xcode. Restarting,
-MP4 and WebM export with the server stopped, and cancellation were also tested.
-A separate machine with only CLT installed, an Intel build host and physical
-iPhone/iPad/Android devices were unavailable; these platforms have not yet passed
-acceptance testing.
-
-On 13 October 2026, the sound mode passed the automated native/WASM and audio
-checks on this Mac, plus WebKit playback and decoding at 1, 24, 29.97, 30 and
-120 fps. The web interface was also checked for setting restoration, persisted
-sound selection, reset, preview pause/restart, cancellation, explicit offline
-update activation and a complete offline restart/import/export with the server
-stopped. Chromium was not available for this acceptance run.
-
-On 14 October 2026, automatic image reduction passed real PNG import,
-transparency, region and WASM checks on this Mac. UHD (3840 × 2160)
-and DCI 4K (4096 × 2160) remained at their original resolutions and passed
-WebKit MP4 export and decoded-frame checks at 30 and 60 fps. These 4K checks
-used short silent clips; physical mobile devices were not tested.
-
-The shared implementation is in [core/](core/), the native CLI is in
-[macos/main.m](macos/main.m), and the offline build recipes are in
-[build-support/scripts/](build-support/scripts/). Make targets neither invoke Git
-nor modify its metadata.

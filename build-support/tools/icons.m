@@ -54,7 +54,10 @@ static NSData *renderPNG(IconSource *source, int n, BOOL maskable) {
     if (appleTouch) CGContextSetShouldAntialias(c, false);
     double fraction = appleTouch ? 0.9 : 1;
     if (maskable) {
-        CGContextSetRGBFillColor(c, 1, 1, 1, 1);
+        // Safari on macOS builds the Dock icon from the manifest and does not
+        // follow system appearance there: always use the dark backdrop, matching
+        // the page's dark theme. iOS uses the transparent Apple Touch images.
+        CGContextSetRGBFillColor(c, 0, 0, 0, 1);
         CGContextFillRect(c, CGRectMake(0, 0, n, n));
         // Keep every rectangle corner inside the 40%-radius safe circle,
         // leaving a small margin for antialiasing.

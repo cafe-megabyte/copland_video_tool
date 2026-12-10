@@ -29,10 +29,12 @@ static BOOL imageValid(NSData *data, size_t size, BOOL maskable) {
     for (size_t y = 0; y < size && valid; ++y) for (size_t x = 0; x < size; ++x) {
         const uint8_t *p = pixels + (y * size + x) * 4;
         transparent |= p[3] == 0;
-        artwork |= p[3] > 32 && (p[0] < 240 || p[1] < 240 || p[2] < 240);
+        // Maskable icons have an opaque black backdrop; others are transparent.
+        artwork |= maskable ? (p[0] > 15 || p[1] > 15 || p[2] > 15) :
+            p[3] > 32 && (p[0] < 240 || p[1] < 240 || p[2] < 240);
         if (maskable && (p[3] != 255 ||
             (hypot(x + 0.5 - size / 2.0, y + 0.5 - size / 2.0) > 0.4 * size &&
-             (p[0] != 255 || p[1] != 255 || p[2] != 255)))) { valid = NO; break; }
+             (p[0] != 0 || p[1] != 0 || p[2] != 0)))) { valid = NO; break; }
     }
     CGContextRelease(context); CGImageRelease(image);
     return valid && artwork && (maskable || transparent);
